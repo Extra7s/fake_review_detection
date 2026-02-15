@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <h2>Detect Fake Reviews</h2>
+    <p>Enter a product review below to check its authenticity using our custom ML engine.</p>
+
+    <div class="form-group">
+        <label for="reviewText">Review Text:</label>
+        <textarea id="reviewText"
+            placeholder="e.g. This product is absolutely amazing and changed my life in 5 minutes!"></textarea>
+    </div>
+
+    <div class="form-group">
+        <label for="algorithm">Select Algorithm:</label>
+        <select id="algorithm">
+            <option value="ensemble">Ensemble Voting (Recommended)</option>
+            <option value="logistic_regression">Logistic Regression</option>
+            <option value="linear_svm">Linear SVM</option>
+            <option value="decision_tree">Decision Tree</option>
+        </select>
+    </div>
+
+    <button id="predictBtn" class="btn btn-primary">Analyze Review</button>
+
+    <div class="loading" id="loader">
+        <div class="spinner"></div>
+        <p>Analyzing patterns...</p>
+    </div>
+
+    <div id="resultBox" class="result-box">
+        <h3 class="result-title" id="predictionResult">--</h3>
+        <p>Confidence: <span id="confidenceScore">--</span></p>
+        <p><small>Latency: <span id="latency">--</span></small></p>
+    </div>
+</div>
+
+<div class="card">
+    <h3>About the Engine</h3>
+    <p>This system uses manually implemented Machine Learning algorithms (no external ML libraries for training) to
+        classify reviews based on linguistic patterns, sentiment consistency, and metadata features.</p>
+</div>
+{% endblock %}
