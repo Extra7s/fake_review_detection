@@ -42,6 +42,16 @@ class LinearSVMManual:
                 self.weights -= self.lr * dw
                 self.bias -= self.lr * (-db) # Adjusting sign for descent direction
 
+    def sigmoid(self, z):
+        return 1 / (1 + np.exp(-z))
+
+    def predict_proba(self, X):
+        """
+        Return probability estimates using sigmoid of decision function.
+        """
+        decision = np.dot(X, self.weights) - self.bias
+        return self.sigmoid(decision)
+
     def predict(self, X):
         """
         Predict class labels.

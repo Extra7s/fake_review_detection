@@ -25,14 +25,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (response.ok) {
                     status.textContent = 'Upload successful!';
-                    status.style.color = 'green';
+                    status.className = 'text-success';
                 } else {
                     status.textContent = 'Error: ' + data.error;
-                    status.style.color = 'red';
+                    status.className = 'text-danger';
                 }
             } catch (e) {
                 status.textContent = 'Upload failed.';
-                status.style.color = 'red';
+                status.className = 'text-danger';
             }
         });
     }

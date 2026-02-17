@@ -14,6 +14,16 @@ class EnsembleVoteClassifier:
         for clf in self.classifiers:
             clf.fit(X, y)
 
+    def predict_proba(self, X):
+        """
+        Average probabilities from all classifiers.
+        """
+        probas = np.array([clf.predict_proba(X) for clf in self.classifiers])
+        # probas shape: (n_classifiers, n_samples)
+        # Average across classifiers (axis 0)
+        avg_proba = np.mean(probas, axis=0)
+        return avg_proba
+
     def predict(self, X):
         # Collect predictions from all classifiers
         predictions = np.array([clf.predict(X) for clf in self.classifiers])
@@ -23,7 +33,8 @@ class EnsembleVoteClassifier:
         # Transpose to get predictions per sample
         for sample_predictions in predictions.T:
             # sample_predictions is [pred_model1, pred_model2, pred_model3]
-            vote = Counter(sample_predictions).most_common(1)[0][0]
+            c = Counter(sample_predictions)
+            vote = c.most_common(1)[0][0]
             ensemble_predictions.append(vote)
             
         return np.array(ensemble_predictions)

@@ -12,7 +12,9 @@ from app.ml.decision_tree import DecisionTreeManual
 from app.ml.ensemble import EnsembleVoteClassifier
 from app.ml.metrics import accuracy_score, confusion_matrix
 from app.utils.helpers import load_dataset, save_model, load_model
+from app.utils.helpers import load_dataset, save_model, load_model
 from app.utils.logger import setup_logger
+from app.utils.scraper import Scraper
 
 main = Blueprint('main', __name__)
 logger = setup_logger('app.routes')
@@ -83,22 +85,132 @@ def predict():
             
         result = "Fake" if prediction == 1 else "Genuine"
         
-        # Simulating probability/confidence for non-probabilistic models like SVM/DT
-        confidence = "N/A"
+        # Confidence and Recommendation
+        confidence_val = 0.5
         if hasattr(model, 'predict_proba'):
-            prob = model.predict_proba(X_input)[0]
-            confidence = f"{prob:.2f}"
+            # Models return prob of class 1 (Fake) or just class 1 prob
+            # LogisticRegression: returns [prob] or just scalar prob
+            # SVM: returns [prob]
+            # DT: returns [prob]
+            raw_prob = model.predict_proba(X_input)
+            if isinstance(raw_prob, (list, np.ndarray)):
+                 raw_prob = raw_prob[0]
             
+            # If our models return prob of being 1 (Fake)
+            fake_prob = float(raw_prob)
+            
+            # If result is Genuine (0), confidence is 1 - fake_prob
+            if result == "Genuine":
+                confidence_val = 1.0 - fake_prob
+            else:
+                confidence_val = fake_prob
+                
+        confidence_percent = round(confidence_val * 100, 2)
+        
+        # Recommendation Logic
+        # If Genuine and high confidence -> Buy
+        # If Fake -> Don't Buy
+        recommendation = "Uncertain"
+        if result == "Fake":
+            if confidence_percent > 70:
+                recommendation = "High Risk: Likely Fake. Avoid purchase."
+            else:
+                recommendation = "Caution: Potential Fake anomalies detected."
+        else:
+            if confidence_percent > 70:
+                recommendation = "Safe: Reviews appear Genuine."
+            else:
+                recommendation = "Moderate Risk: verify other sources."
+
         latency = time.time() - start_time
         
         return jsonify({
             'result': result,
-            'confidence': confidence,
+            'confidence': f"{confidence_percent}%",
+            'recommendation': recommendation,
             'latency': f"{latency:.4f}s"
         })
     except Exception as e:
         logger.error(f"Prediction error: {e}")
         return jsonify({'error': str(e)}), 500
+
+@main.route('/api/analyze_url', methods=['POST'])
+def analyze_url():
+    global tfidf_vectorizer
+    data = request.json
+    url = data.get('url')
+    algo = data.get('algorithm', 'ensemble')
+    
+    if not url:
+        return jsonify({'error': 'No URL provided'}), 400
+        
+    if not tfidf_vectorizer:
+         return jsonify({'error': 'System not trained yet.'}), 400
+         
+    # 1. Scrape
+    scraper = Scraper()
+    reviews = scraper.extract_reviews(url)
+    
+    if not reviews:
+        return jsonify({'error': 'No reviews found at URL or scraper blocked.'}), 404
+        
+    # 2. Analyze
+    model_name = f"{algo}.pkl"
+    model = load_model(model_name)
+    if not model:
+        return jsonify({'error': f'Model {algo} not found.'}), 404
+        
+    results = []
+    fake_count = 0
+    genuine_count = 0
+    
+    for text in reviews:
+        processed_text = preprocess_pipeline(text)
+        tfidf_features = tfidf_vectorizer.transform([processed_text])
+        X_input = tfidf_features
+        
+        prediction = model.predict(X_input)[0]
+        if isinstance(prediction, np.ndarray): prediction = prediction.item()
+        
+        is_fake = (prediction == 1)
+        if is_fake:
+            fake_count += 1
+            res_str = "Fake"
+        else:
+            genuine_count += 1
+            res_str = "Genuine"
+            
+        # Confidence
+        conf = 0.5
+        if hasattr(model, 'predict_proba'):
+             raw = model.predict_proba(X_input)
+             if isinstance(raw, (list, np.ndarray)): raw = raw[0]
+             float_prob = float(raw)
+             conf = float_prob if is_fake else (1.0 - float_prob)
+             
+        results.append({
+            'text': text[:100] + "...",
+            'result': res_str,
+            'confidence': f"{round(conf * 100, 1)}%"
+        })
+        
+    total = len(reviews)
+    fake_metrics = round((fake_count / total) * 100, 1)
+    
+    summary_rec = "Unknown"
+    if fake_metrics > 50:
+        summary_rec = "High Risk: Majority of displayed reviews appear suspicious."
+    elif fake_metrics > 20:
+        summary_rec = "Caution: Significant number of fake reviews detected."
+    else:
+        summary_rec = "Low Risk: Reviews appear mostly genuine."
+        
+    return jsonify({
+        'total_reviews': total,
+        'fake_percentage': f"{fake_metrics}%",
+        'summary_recommendation': summary_rec,
+        'reviews': results[:20] # Return top 20
+    })
 
 @main.route('/api/train', methods=['POST'])
 def train():
@@ -155,6 +267,7 @@ def train():
         # Actually, prediction logic re-loads individual pickles.
         # Let's just evaluate ensemble here.
         ensemble = EnsembleVoteClassifier([lr, svm, dt])
+        save_model(ensemble, 'ensemble.pkl')
         metrics['ensemble'] = evaluate_model(ensemble, X, y)
         
         return jsonify({'status': 'Training complete', 'metrics': metrics})

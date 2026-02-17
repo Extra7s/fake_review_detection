@@ -93,12 +93,16 @@ class DecisionTreeManual:
         return 1 - gini
 
     def _calculate_leaf_value(self, y):
-        # Return most common label
-        y = list(y)
-        return max(set(y), key=y.count)
+        # Return probability of class 1
+        if len(y) == 0: return 0.0
+        return np.mean(y)
 
-    def predict(self, X):
+    def predict_proba(self, X):
         return [self._make_prediction(x, self.root) for x in X]
+
+    def predict(self, X, threshold=0.5):
+        probs = self.predict_proba(X)
+        return [1 if p > threshold else 0 for p in probs]
 
     def _make_prediction(self, x, tree):
         if tree.value is not None:
